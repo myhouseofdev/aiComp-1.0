@@ -1,15 +1,14 @@
 {
   "name": "ai-companion",
   "version": "1.0.0",
+  "description": "AI Companion App with Voice and Video powered by Grok",
   "scripts": {
-    "install:all": "npm install --prefix server && npm install --prefix client",
-    "dev:server": "npm run dev --prefix server",
-    "dev:client": "npm run dev --prefix client",
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "build": "npm run build --prefix client",
-    "start": "npm start --prefix server"
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "install:all": "npm install && cd server && npm install && cd ../client && npm install"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1"
+    "concurrently": "^9.1.0"
   }
 }

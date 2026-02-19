@@ -1,171 +1,145 @@
-import React, { useState, useCallback } from 'react';
-import VideoPanel from './components/VideoPanel.jsx';
-import MessageList from './components/MessageList.jsx';
-import ChatInput from './components/ChatInput.jsx';
-import SettingsPanel from './components/SettingsPanel.jsx';
-import { useChat } from './hooks/useChat.js';
-import { useSpeechToText, useTextToSpeech } from './hooks/useVoice.js';
-
-const DEFAULT_SETTINGS = {
-  companionName: 'Aria',
-  systemPrompt:
-    'You are Aria, a warm and engaging AI companion. You are thoughtful, expressive, and deeply attentive to the person you are speaking with. Respond naturally and conversationally.',
-  voiceEnabled: true,
-};
-
-const styles = {
-  app: {
-    minHeight: '100vh',
-    background: 'linear-gradient(160deg, #0d0d14 0%, #12101e 100%)',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    padding: '0',
-  },
-  header: {
-    width: '100%',
-    maxWidth: '1100px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '16px 24px',
-    borderBottom: '1px solid rgba(255,255,255,0.06)',
-  },
-  logo: {
-    fontSize: '20px',
-    fontWeight: '700',
-    background: 'linear-gradient(135deg, #a78bfa, #f472b6)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    backgroundClip: 'text',
-  },
-  settingsBtn: {
-    background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.1)',
-    borderRadius: '10px',
-    color: '#9b9bb0',
-    cursor: 'pointer',
-    fontSize: '20px',
-    padding: '6px 12px',
-  },
-  main: {
-    width: '100%',
-    maxWidth: '1100px',
-    flex: 1,
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: '20px',
-    padding: '20px 24px',
-    height: 'calc(100vh - 70px)',
-  },
-  chatPanel: {
-    background: '#12121e',
-    border: '1px solid rgba(255,255,255,0.07)',
-    borderRadius: '16px',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-  },
-  leftCol: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '16px',
-  },
-  error: {
-    background: 'rgba(239,68,68,0.1)',
-    border: '1px solid rgba(239,68,68,0.3)',
-    borderRadius: '8px',
-    color: '#f87171',
-    fontSize: '13px',
-    padding: '8px 12px',
-    margin: '0 16px',
-  },
-  loadingDot: {
-    display: 'flex',
-    gap: '6px',
-    padding: '8px 16px',
-    alignItems: 'center',
-    color: '#6b6b80',
-    fontSize: '13px',
-  },
-};
+import { useState, useRef, useEffect, useCallback } from 'react';
+import AvatarPanel from './components/AvatarPanel.jsx';
+import ChatWindow from './components/ChatWindow.jsx';
+import InputBar from './components/InputBar.jsx';
+import './App.css';
 
 export default function App() {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [showSettings, setShowSettings] = useState(false);
+  const [messages, setMessages] = useState([
+    { role: 'assistant', content: "Hey! I'm Luna 💫 Your AI companion. I'm here to chat, listen, and keep you company. What's on your mind?" }
+  ]);
+  const [isTyping, setIsTyping] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [camStream, setCamStream] = useState(null);
+  const speechSynthRef = useRef(window.speechSynthesis);
+  const utteranceRef = useRef(null);
 
-  const { speaking, speak, stopSpeaking } = useTextToSpeech();
+  const speakText = useCallback((text) => {
+    if (!speechSynthRef.current) return;
+    speechSynthRef.current.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.95;
+    utterance.pitch = 1.1;
+    const voices = speechSynthRef.current.getVoices();
+    const preferred = voices.find(v =>
+      v.name.toLowerCase().includes('female') ||
+      v.name.toLowerCase().includes('woman') ||
+      v.name.toLowerCase().includes('samantha') ||
+      v.name.toLowerCase().includes('victoria')
+    );
+    if (preferred) utterance.voice = preferred;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    utteranceRef.current = utterance;
+    speechSynthRef.current.speak(utterance);
+  }, []);
 
-  const handleReply = useCallback(
-    (text) => {
-      if (settings.voiceEnabled) speak(text);
-    },
-    [settings.voiceEnabled, speak]
-  );
+  const sendMessage = useCallback(async (text) => {
+    if (!text.trim()) return;
 
-  const { messages, loading, error, sendMessage } = useChat({
-    systemPrompt: settings.systemPrompt,
-    onReply: handleReply,
-  });
+    const userMsg = { role: 'user', content: text };
+    const updatedMessages = [...messages, userMsg];
+    setMessages(updatedMessages);
+    setIsTyping(true);
 
-  const handleVoiceResult = useCallback(
-    (transcript) => {
-      sendMessage(transcript);
-    },
-    [sendMessage]
-  );
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: updatedMessages.map(m => ({ role: m.role, content: m.content }))
+        }),
+      });
 
-  const { listening, startListening, stopListening } = useSpeechToText({
-    onResult: handleVoiceResult,
-  });
+      if (!response.ok) throw new Error('Server error');
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let assistantText = '';
+      let assistantMsgAdded = false;
+
+      setIsTyping(false);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n').filter(l => l.startsWith('data:'));
+
+        for (const line of lines) {
+          const data = line.replace('data: ', '').trim();
+          if (data === '[DONE]') break;
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.text) {
+              assistantText += parsed.text;
+              if (!assistantMsgAdded) {
+                setMessages(prev => [...prev, { role: 'assistant', content: assistantText }]);
+                assistantMsgAdded = true;
+              } else {
+                setMessages(prev => {
+                  const updated = [...prev];
+                  updated[updated.length - 1] = { role: 'assistant', content: assistantText };
+                  return updated;
+                });
+              }
+            }
+          } catch {}
+        }
+      }
+
+      if (assistantText) {
+        speakText(assistantText);
+      }
+    } catch (err) {
+      setIsTyping(false);
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: "Hmm, I had trouble connecting. Mind trying again? 💙"
+      }]);
+    }
+  }, [messages, speakText]);
+
+  const toggleCamera = useCallback(async () => {
+    if (camStream) {
+      camStream.getTracks().forEach(t => t.stop());
+      setCamStream(null);
+    } else {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        setCamStream(stream);
+      } catch {
+        alert('Camera access denied.');
+      }
+    }
+  }, [camStream]);
+
+  const stopSpeaking = useCallback(() => {
+    speechSynthRef.current?.cancel();
+    setIsSpeaking(false);
+  }, []);
 
   return (
-    <div style={styles.app}>
-      <header style={styles.header}>
-        <div style={styles.logo}>AI Companion</div>
-        <button style={styles.settingsBtn} onClick={() => setShowSettings(true)}>
-          ⚙️
-        </button>
-      </header>
-
-      <main style={styles.main}>
-        {/* Left: Video + Info */}
-        <div style={styles.leftCol}>
-          <VideoPanel speaking={speaking} companionName={settings.companionName} />
-        </div>
-
-        {/* Right: Chat */}
-        <div style={styles.chatPanel}>
-          <MessageList
-            messages={messages}
-            companionName={settings.companionName}
-          />
-
-          {loading && (
-            <div style={styles.loadingDot}>
-              <span>●</span><span>●</span><span>●</span>
-            </div>
-          )}
-
-          {error && <div style={styles.error}>{error}</div>}
-
-          <ChatInput
-            onSend={sendMessage}
-            onVoiceStart={startListening}
-            onVoiceStop={stopListening}
-            listening={listening}
-            disabled={loading}
-          />
-        </div>
-      </main>
-
-      {showSettings && (
-        <SettingsPanel
-          settings={settings}
-          onSave={setSettings}
-          onClose={() => setShowSettings(false)}
+    <div className="app-layout">
+      <AvatarPanel
+        isSpeaking={isSpeaking}
+        isListening={isListening}
+        camStream={camStream}
+        onToggleCamera={toggleCamera}
+        onStopSpeaking={stopSpeaking}
+      />
+      <div className="chat-panel">
+        <ChatWindow messages={messages} isTyping={isTyping} />
+        <InputBar
+          onSend={sendMessage}
+          isListening={isListening}
+          setIsListening={setIsListening}
+          disabled={isTyping}
         />
-      )}
+      </div>
     </div>
   );
 }

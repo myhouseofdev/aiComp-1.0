@@ -1,55 +1,34 @@
-# AI Companion
+# Luna - AI Companion App
 
 An adult AI companion app with voice and video, powered by the Grok API (xAI).
 
 ## Features
+- Real-time streaming chat with Luna, your AI companion
+- Voice input via Web Speech Recognition API
+- Text-to-speech output (Luna speaks back to you)
+- Live webcam display
+- Animated avatar with speaking/listening states
 
-- **Chat** - Real-time conversation with your AI companion
-- **Voice Input** - Speak to your companion using the microphone (Web Speech API)
-- **Voice Output** - Hear your companion's responses via text-to-speech
-- **Webcam** - Toggle your webcam feed during conversations
-- **Customizable** - Set the companion's name and personality via the settings panel
-
-## Stack
-
-- **Frontend**: React + Vite
-- **Backend**: Node.js + Express
+## Tech Stack
+- **Frontend**: React 18 + Vite
+- **Backend**: Node.js + Express (streaming SSE)
 - **AI**: Grok API (xAI) via OpenAI-compatible SDK
 
 ## Setup
 
-1. **Clone and install dependencies:**
-   ```bash
-   npm run install:all
-   ```
-
-2. **Configure environment:**
-   ```bash
-   cp .env.example server/.env
-   # Edit server/.env and add your GROK_API_KEY
-   ```
-
-3. **Run in development mode:**
-   ```bash
-   npm run dev
-   ```
-   - Server: http://localhost:3001
-   - Client: http://localhost:5173
-
-## Environment Variables
-
-Create `server/.env`:
-```
-GROK_API_KEY=your_grok_api_key_here
-PORT=3001
+1. Clone the repo and install dependencies:
+```bash
+npm run install:all
 ```
 
-Get your Grok API key at: https://console.x.ai/
+2. Copy `.env.example` to `.env` and add your Grok API key:
+```bash
+cp .env.example .env
+```
 
-## Usage
+3. Run in development mode:
+```bash
+npm run dev
+```
 
-1. Open http://localhost:5173 in your browser
-2. Type or click the microphone button to speak
-3. Your companion will respond in text and voice
-4. Click ⚙️ to customize the companion's name and personality
-5. Click "Show Camera" to enable your webcam
+The app runs at `http://localhost:5173`, the API at `http://localhost:3001`.
